@@ -1,10 +1,10 @@
 --[[
-	mystrix loader — no key
-	paste in executor:
-	  loadstring(game:HttpGet("https://raw.githubusercontent.com/ummarxfarooq/mystrix-hub/refs/heads/main/loader.lua"))()
+	relog loader — no key
+	executor:
+	  loadstring(game:HttpGet("https://raw.githubusercontent.com/polojodj-sketch/relog-hub/refs/heads/main/loader"))()
 
-	change REPO / BRANCH / TARGET below to match your repo.
-	the actual script lives in relog.lua so only this line is visible in the executor.
+	the script itself lives in relog.lua — only this small loader stays in your history.
+	running this again while relog is loaded hot-reloads it (old copy unloaded first).
 ]]
 
 local REPO = "polojodj-sketch/relog-hub"
@@ -12,10 +12,7 @@ local BRANCH = "main"
 local TARGET = "relog.lua"
 local MARKER = "relog — ROB RUSH executor script"
 
-if getgenv and getgenv().relogLoaded then
-	print("[relog] already loaded")
-	return
-end
+local env = (getgenv and getgenv()) or _G
 
 local function notify(text)
 	pcall(function()
@@ -30,31 +27,44 @@ end
 
 local stamp = os.time()
 local urls = {
-	("https://raw.githubusercontent.com/%s/%s/%s?t=%d"):format(REPO, BRANCH, TARGET, stamp),
 	("https://raw.githubusercontent.com/%s/refs/heads/%s/%s?t=%d"):format(REPO, BRANCH, TARGET, stamp),
+	("https://raw.githubusercontent.com/%s/%s/%s?t=%d"):format(REPO, BRANCH, TARGET, stamp),
 	("https://cdn.jsdelivr.net/gh/%s@%s/%s?t=%d"):format(REPO, BRANCH, TARGET, stamp),
 }
+
+local function validBody(body)
+	if type(body) == "string" and #body > 200 and body:find(MARKER, 1, true) then
+		return body
+	end
+	return nil
+end
 
 local function fetch(url)
 	local ok, body = pcall(function()
 		return game:HttpGet(url)
 	end)
-	if ok and type(body) == "string" and #body > 200 then
-		return body
-	end
-	if syn and syn.request then
-		local ok3, res = pcall(syn.request, { Url = url, Method = "GET" })
-		if ok3 and type(res) == "table" and type(res.Body) == "string" and #res.Body > 200 then
-			return res.Body
+	body = ok and validBody(body) or nil
+	if body then return body end
+
+	local reqs = {
+		syn and syn.request,
+		type(request) == "function" and request or nil,
+		type(http_request) == "function" and http_request or nil,
+	}
+	for _, req in ipairs(reqs) do
+		local ok3, res = pcall(req, { Url = url, Method = "GET" })
+		if ok3 and type(res) == "table" then
+			local b = validBody(res.Body)
+			if b then return b end
 		end
 	end
-	local env = getfenv and getfenv() or nil
-	local httpGet = env and rawget(env, "HttpGet") or nil
-	if httpGet then
+
+	local envf = getfenv and getfenv() or nil
+	local httpGet = envf and rawget(envf, "HttpGet") or nil
+	if type(httpGet) == "function" then
 		local ok2, body2 = pcall(httpGet, url)
-		if ok2 and type(body2) == "string" and #body2 > 200 then
-			return body2
-		end
+		local b = ok2 and validBody(body2) or nil
+		if b then return b end
 	end
 	return nil
 end
@@ -62,15 +72,22 @@ end
 local src = nil
 for _, url in ipairs(urls) do
 	src = fetch(url)
-	if src and src:find(MARKER, 1, true) then
-		break
-	end
-	src = nil
+	if src then break end
 end
 
 if not src then
 	notify("failed to download (raw/jsdelivr unreachable)")
 	return
+end
+
+if env.relogLoaded then
+	if type(env.relogUnload) == "function" then
+		pcall(env.relogUnload)
+	else
+		notify("old copy has no unload hook — rejoin if you see two menus")
+	end
+	env.relogLoaded = nil
+	env.relogUnload = nil
 end
 
 local chunk, compileErr = loadstring(src, "relog")
@@ -85,6 +102,4 @@ if not ok then
 	return
 end
 
-if getgenv then
-	getgenv().relogLoaded = true
-end
+env.relogLoaded = true
