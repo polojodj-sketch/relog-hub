@@ -950,26 +950,28 @@ local function wrapCompute(orig)
 				if cfg.aimPredict and t.u.root then
 					target = target + t.u.root.AssemblyLinearVelocity * math.clamp(pingMs() / 2000, 0, 0.25)
 				end
-				look = CFrame.lookAt(camCF.Position, target)
-				targetPos = target
-				redirected = redirected + 1
-				state.diag.redirected = redirected
-				if cfg.silentSync then
-					local tNow = now()
-					if tNow - lastSync > 0.08 then
-						lastSync = tNow
-						local r = combatRemote()
-						if r then
-							pcall(r.FireServer, r, "aim", nil, look.LookVector, camCF.Position)
+				if (target - camCF.Position).Magnitude > 0.5 then
+					look = CFrame.lookAt(camCF.Position, target)
+					targetPos = target
+					redirected = redirected + 1
+					state.diag.redirected = redirected
+					if cfg.silentSync then
+						local tNow = now()
+						if tNow - lastSync > 0.08 then
+							lastSync = tNow
+							local r = combatRemote()
+							if r then
+								pcall(r.FireServer, r, "aim", nil, look.LookVector, camCF.Position)
+							end
 						end
 					end
-				end
-				if cfg.silentFace then
-					local rig = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
-					if rig then
-						local flat = Vector3.new(target.X, rig.Position.Y, target.Z)
-						if (flat - rig.Position).Magnitude > 0.5 then
-							rig.CFrame = CFrame.lookAt(rig.Position, flat)
+					if cfg.silentFace then
+						local rig = lp.Character and lp.Character:FindFirstChild("HumanoidRootPart")
+						if rig then
+							local flat = Vector3.new(target.X, rig.Position.Y, target.Z)
+							if (flat - rig.Position).Magnitude > 0.5 then
+								rig.CFrame = CFrame.lookAt(rig.Position, flat)
+							end
 						end
 					end
 				end
